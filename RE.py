@@ -8,8 +8,24 @@ from scipy.interpolate import interp1d
 from scipy.optimize import fsolve
 from scipy.integrate import solve_ivp
 import Rad as Rad
+import matplotlib.pyplot as plt
 
 data_path = '/Users/rishabhdatta/MIT Dropbox/Rishabh Datta/Rishabh_EP_Group/Code/RE_Solver/data/' # Path to data folder
+
+# Formatting
+
+def formatPlots(ax,size=12,right_on=True):
+        ax.tick_params(
+        axis="both", which="both", direction="in", top=True, right=right_on)
+        ax.grid(True, linestyle=":", alpha=0.6, linewidth=0.6)
+        plt.rc('font', size=size)          # controls default text sizes
+        plt.rc('axes', titlesize=size)     # fontsize of the axes title
+        plt.rc('axes', labelsize=size)    # fontsize of the x and y labels
+        plt.rc('xtick', labelsize=size)    # fontsize of the tick labels
+        plt.rc('ytick', labelsize=size)    # fontsize of the tick labels
+        plt.rc('legend', fontsize=size)    # legend fontsize
+        plt.rc('figure', titlesize=size)  # fontsize of the figure title
+        
 
 # Important Functions Related to REs #
 
@@ -970,7 +986,7 @@ def getHT(ne,T0,E0,T,t,t0=0):
     nu0 = getnu0(ne, T0)
     
     # get the distribution function
-    x = np.linspace(0, 50, int(5e4))      # x = (v / vT0)^2
+    x = np.linspace(0, 50, int(5e3))      # x = (v / vT0)^2
     v = np.sqrt(x)*vT0
     fm = getfm(v, ne, vT) # cold maxwellian
     tau = getTau(nu0, t, t0)
@@ -1067,8 +1083,8 @@ class solver0D:
         self.Zeff_scale = 1.0
 
         # Vloop Settings
-        self.V0 = 0.0 # Volts, pre TQ loop voltage
-        self.Vf = 0.0 # Volts, post TQ loop voltage
+        self.Vext = np.array([0.0, 0.0, .0]) # [V0, Vpk, Vf] in Volts
+        self.t_ext = np.array([1e-3, 120e-3, 200e-3]) # [ramp time, ramp position 1, ramp position 2]
 
         # Settings
 
@@ -1098,8 +1114,8 @@ class solver0D:
         print('Init. Plasma Current I0 [A] = %1.3g'%(self.I0))
         print('Init. RE Current Ir0 [A] = %1.3g'%(self.Ir0))
 
-        print('Init. Vloop V0 [V] = %1.3g'%(self.V0))
-        print('Final Vloop Vf [V] = %1.3g'%(self.Vf))
+        print('Vext [V0, Vpk, Vf] [V] = ', self.Vext)
+        print('t_ext [ramp time, ramp pos 1, ramp pos 2] [s] = ', self.t_ext)
         
         print("\n Impurity Settings:")
         
@@ -1150,7 +1166,7 @@ class solver0D:
                     SI2cgs(self.A_imp*n_imp*const.m_p,'Mass Density'),
                     T)[0] # caluclate ionization level using LTE Thomas-Fermi model
         else:
-            return z_coronal(T, self.element) # Using ADAS Coronal Eqm. Model
+            return Rad.z_coronal(T, self.element) # Using ADAS Coronal Eqm. Model
 
     def getElecDensity(self,Z,n_imp=None):
 
@@ -1222,10 +1238,12 @@ class solver0D:
         return Yav
 
     def getVloop(self,T,t):
-        return (self.V0 +
-                (self.Vf-self.V0) * (1 + np.tanh((t-120e-3)/self.t0))/2
-                - 2.0 * (1+np.tanh((t-170e-3)/self.t0))/2)
-        
+        Vext = self.Vext
+        t_ext = self.t_ext
+        return (Vext[0]
+                + (Vext[1]-Vext[0]) * (1 + np.tanh((t-t_ext[1])/t_ext[0]))/2
+                - (Vext[1]-Vext[2]) * (1 + np.tanh((t-t_ext[2])/t_ext[0]))/2)
+
     def dYdt(self,t,Y):
         # Y[0] = Plasma Current [A]
         # Y[1] = RE current [A]
@@ -1282,7 +1300,7 @@ class solver0D:
         dIpdt = -2 * np.pi * self.R0 * Epar / self.L + Vloop / self.L # [A/s]
         dIrdt = j_primary * np.pi * self.a**2 + Yav * Ir # [A/s]
         if (E_star > 1):
-            dWkindt = 2 * np.pi * self.R0 * Ir * Epar
+            dWkindt = 2 * np.pi * self.R0 * Ir * (Epar-Ec)
         else:
             dWkindt = 0
             
